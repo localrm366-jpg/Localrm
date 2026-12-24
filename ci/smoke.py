@@ -93,7 +93,7 @@ ok("拖动排序", names() == ["Bravo", "Charlie", "Delta", "Alpha", "Echo", "Fo
 
 tap("row_title", 0, 3)
 ok("播放", playing())
-tap("mini_play"); tap("mini_title", 0, 2); shot("5_now"); tap("now_next", wait=2); tap("now_play")   # 暂停后界面静止，才读得到
+tap("mini_play"); tap("mini_title", 0, 2); shot("5_now"); pp = find("now_play"); tap("now_next", wait=2); sh("input tap %d %d" % center(pp)); time.sleep(2)   # 暂停后界面静止，才读得到
 ok("下一首跟随自定义顺序", (find("now_title") or {}).get("text") == "Charlie", str((find("now_title") or {}).get("text")))
 tap("now_sound", wait=2); tap("摇滚"); shot("6_sound")
 ok("音效", "+5 dB" in texts()); sh("input keyevent BACK"); time.sleep(1); sh("input keyevent BACK"); time.sleep(1)

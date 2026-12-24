@@ -1,0 +1,30 @@
+Performing Streamed Install
+Success
+通过  列出歌曲  ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot']
+通过  爱心收藏  ['Alpha', 'Charlie']
+通过  批量选择最爱  ['Alpha', 'Charlie', 'Delta']
+通过  新建文件夹  ['Bravo']
+通过  手机文件夹  ['Echo', 'Foxtrot']
+通过  拖动排序  ['Bravo', 'Charlie', 'Delta', 'Alpha', 'Echo', 'Foxtrot']
+通过  播放
+通过  下一首跟随自定义顺序  Charlie
+通过  音效
+通过  后台继续播放
+通过  通知栏显示播放器
+通过  通知栏有收藏按钮
+通过  耳机按键暂停
+  找不到「检查更新」
+通过  发现并下载更新  ['当前版本 1.3\n新版 1.3-1 已下载', '打开 App 时自动检查并下载新版 ON']
+通过  连接备份文件  ['Google 账号备份', '已连接手机里的备份文件（不在 Google 账号里）\n上次备份：Dec 24, 2026 10:35 PM']
+通过  备份内容  {"qingting":1,"favs":[{"t":"Alpha","a":"未知歌手","d":90000},{"t":"Charlie","a":"未知歌手","d":90000},{"t":"Delta","a":"未知歌手","d":90000}],"folders":[{"name":"Run","songs":[{"t":"Bravo","a":"未知歌手","d":90000}],"order":{"mode":0,"songs":[]}},{"name":"Rock","songs":[],"order":{"mode":0,"songs":[]},"path":"\/sto
+通过  恢复后的顺序  ['Bravo', 'Charlie', 'Delta', 'Alpha', 'Echo', 'Foxtrot']
+通过  恢复后的最爱  ['Alpha', 'Charlie', 'Delta']
+通过  恢复后的文件夹  ['文件夹', '2 个', '新建', '从手机添加', 'Run', '1 首', 'Rock', '2 首 · 手机文件夹']
+  剪出 0:18.0
+  保存用时约 5 秒
+通过  剪辑另存为新歌  Row: 0 title=Bravo 剪辑, duration=18088, is_music=1 期望 18000
+通过  剪辑出现在列表  ['Bravo', 'Charlie', 'Delta', 'Alpha', 'Echo', 'Foxtrot', 'Bravo 剪辑']
+通过  更新安装成功  3
+通过  更新后数据还在  ['Bravo', 'Charlie', 'Delta', 'Alpha', 'Echo', 'Foxtrot', 'Bravo 剪辑']
+通过  没有崩溃
+共 0 项失败

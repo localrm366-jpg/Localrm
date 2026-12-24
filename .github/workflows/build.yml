@@ -1,0 +1,39 @@
+name: build
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Build
+        shell: bash
+        run: |
+          set -eo pipefail
+          mkdir out
+          gh repo clone "$GITHUB_REPOSITORY" src
+          git -C src checkout -q "$GITHUB_SHA"
+          curl -fsSLo g.zip https://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          unzip -q g.zip
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          ./gradle-8.11.1/bin/gradle -p src assembleRelease --console=plain 2>&1 | tee out/build.log
+          cp src/app/build/outputs/apk/release/app-release-unsigned.apk out/
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/3* | sort -V | tail -1)
+          cp "$BT/lib/apksigner.jar" out/
+          "$BT/aapt2" dump badging out/app-release-unsigned.apk > out/badging.txt
+      - name: Save output
+        if: always()
+        shell: bash
+        run: |
+          echo "$GITHUB_SHA" > out/commit.txt
+          cd out
+          git init -q -b build-output
+          git add -A
+          git -c user.name=github-actions -c user.email=actions@users.noreply.github.com commit -qm "Build $GITHUB_SHA"
+          gh auth setup-git
+          git push -f "https://github.com/$GITHUB_REPOSITORY.git" build-output

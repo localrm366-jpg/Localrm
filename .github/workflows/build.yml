@@ -26,10 +26,17 @@ jobs:
           APK=src/app/build/outputs/apk/release/app-release-unsigned.apk
           BT=$(ls -d "$ANDROID_HOME"/build-tools/3* | sort -V | tail -1)
           cp "$BT/lib/apksigner.jar" out/
-          # 测试用的低版本，用临时钥匙签名
-          $G -Pcode=2 2>&1 | tee out/build.log
+          # 三个测试包（临时钥匙签名）：test 会更新到 b，b 再静默更新到 c
           keytool -genkeypair -keystore t.jks -storepass testtest -alias t -keyalg RSA -validity 30 -dname CN=test
-          java -jar out/apksigner.jar sign --ks t.jks --ks-pass pass:testtest --out test.apk $APK
+          FEED="test-$GITHUB_RUN_ID"
+          mkdir -p feed/1 feed/2
+          one() { $G -Pcode=$1 -Pfeed=$2 2>&1 | tee -a out/build.log; java -jar out/apksigner.jar sign --ks t.jks --ks-pass pass:testtest --out "$3" $APK; }
+          one 2 "$FEED/1" test.apk
+          one 3 "$FEED/2" feed/1/u.apk
+          one 4 release feed/2/u.apk
+          for n in 1 2; do echo "{\"versionCode\":$((n+2)),\"versionName\":\"1.3-$n\",\"file\":\"u.apk\",\"sha256\":\"$(sha256sum feed/$n/u.apk | cut -d' ' -f1)\"}" > feed/$n/version.json; done
+          gh auth setup-git
+          (cd feed && git init -q -b "$FEED" && git add -A && git -c user.name=ci -c user.email=actions@users.noreply.github.com commit -qm test && git push -q "https://github.com/$GITHUB_REPOSITORY.git" "$FEED")
           # 正式版（未签名）
           $G 2>&1 | tee -a out/build.log
           cp $APK out/
@@ -51,6 +58,10 @@ jobs:
           sleep 15
           for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
           python3 src/ci/smoke.py out test.apk
+      - name: Remove test feed
+        if: always()
+        shell: bash
+        run: git -C src push -q origin --delete "test-$GITHUB_RUN_ID" || true
       - name: Save output
         if: always()
         shell: bash

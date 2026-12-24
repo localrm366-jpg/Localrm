@@ -129,6 +129,10 @@ public class MainActivity extends Activity {
         update = findViewById(R.id.update);
         update.setOnClickListener(v -> Updater.install(this));
         findViewById(R.id.open_sound).setOnClickListener(v -> openSound());
+        findViewById(R.id.now_clip).setOnClickListener(v -> {
+            long id = Store.nowId(this);
+            for (Song s : all) if (s.id == id) { clip(s); return; }
+        });
         findViewById(R.id.now_sound).setOnClickListener(v -> openSound());
         findViewById(R.id.add_widget).setOnClickListener(v -> addWidget());
         ((EditText) findViewById(R.id.search)).addTextChangedListener(new TextWatcher() {
@@ -389,6 +393,8 @@ public class MainActivity extends Activity {
         acts.add(() -> toggleFav(s.id));
         names.add("加入文件夹");
         acts.add(() -> addToFolder(s));
+        names.add("剪辑");
+        acts.add(() -> clip(s));
         if (open != null && open.path == null) {
             names.add("移出「" + open.name + "」");
             acts.add(() -> {
@@ -630,8 +636,9 @@ public class MainActivity extends Activity {
                 ? PlayerService.self.position() : Store.pos(this);
         seek.setMax(Math.max(1, max));
         seek.setProgress(at);
-        timeNow.setText(time(at));
-        timeAll.setText(time(max));
+        String now = time(at), whole = time(max);
+        if (!now.contentEquals(timeNow.getText())) timeNow.setText(now);
+        if (!whole.contentEquals(timeAll.getText())) timeAll.setText(whole);
     }
 
     private final Runnable tick = new Runnable() {
@@ -640,6 +647,12 @@ public class MainActivity extends Activity {
             main.postDelayed(this, 500);
         }
     };
+
+    private void clip(Song s) {
+        startActivity(new Intent(this, ClipActivity.class).putExtra(ClipActivity.ID, s.id)
+                .putExtra(ClipActivity.TITLE, s.title).putExtra(ClipActivity.ARTIST, s.artist)
+                .putExtra(ClipActivity.DURATION, s.duration));
+    }
 
     private void openSound() {
         hideKeyboard();

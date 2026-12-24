@@ -83,11 +83,12 @@ ok("拖动排序", names() == ["Bravo", "Charlie", "Delta", "Alpha", "Echo", "Fo
 
 tap("row_title", 0, 3)
 ok("播放", playing())
-tap("mini_title", 0, 2); shot("5_now"); tap("now_next", wait=2)
+tap("mini_play"); tap("mini_title", 0, 2); shot("5_now"); tap("now_next", wait=2); tap("now_play")   # 暂停后界面静止，才读得到
 ok("下一首跟随自定义顺序", (find("now_title") or {}).get("text") == "Charlie", str((find("now_title") or {}).get("text")))
 tap("now_sound", wait=2); tap("摇滚"); shot("6_sound")
 ok("音效", "+5 dB" in texts()); sh("input keyevent BACK"); time.sleep(1); sh("input keyevent BACK"); time.sleep(1)
 
+tap("mini_play")
 sh("input keyevent HOME"); time.sleep(2)
 ok("后台继续播放", playing())
 sh("cmd statusbar expand-notifications"); time.sleep(3); shot("7_notification")
@@ -100,7 +101,7 @@ sh("cmd statusbar collapse"); sh("input keyevent MEDIA_PAUSE"); time.sleep(1); o
 sh(f"am start -n {PKG}/.MainActivity"); time.sleep(2)
 tap("账号与更新", wait=2); shot("8_settings")
 tap("检查更新", wait=8); shot("9_update")
-ok("发现并下载更新", "更新到 1.3" in texts(), str([t for t in texts() if "版" in t]))
+ok("发现并下载更新", "更新到 1.3-1" in texts(), str([t for t in texts() if "版" in t]))
 tap("backup_connect", wait=4); shot("10_picker")
 tap("SAVE", wait=5) or tap("Save", wait=5)
 ok("连接备份文件", any("上次备份" in t for t in texts()), str([t for t in texts() if "备份" in t][:2])); shot("11_backup")
@@ -116,6 +117,34 @@ tap("qingting-backup.json", wait=5); shot("13_restored"); sh("input keyevent BAC
 ok("恢复后的顺序", names() == ["Bravo", "Charlie", "Delta", "Alpha", "Echo", "Foxtrot"], str(names()))
 tap("我的最爱"); ok("恢复后的最爱", names() == ["Alpha", "Charlie", "Delta"], str(names()))
 tap("文件夹"); ok("恢复后的文件夹", {"Run", "Rock"} <= set(texts()), str(texts()[-8:]))
+
+# 剪辑：拖动右边界到大约三分之一，加淡入淡出，保存
+tap("全部"); tap("row_more", 0, 1); tap("剪辑", wait=4)
+n = find("wave"); x0, y0, x1, y1 = map(int, re.findall(r"\d+", n["bounds"]))
+y = (y0 + y1) // 2
+sh(f"input swipe {x1 - 50} {y} {x0 + (x1 - x0) // 3} {y} 800"); time.sleep(1)
+sh(f"input swipe {x0 + 50} {y} {x0 + (x1 - x0) // 6} {y} 800"); time.sleep(1)
+tap("start_more"); tap("fade_in"); tap("fade_out"); shot("14_clip")
+span = (find("clip_length") or {}).get("text", ""); say("  " + span)
+tap("clip_play", wait=2); shot("15_preview"); time.sleep(1); tap("clip_play")
+tap("clip_save", wait=2); shot("16_save"); tap("保存", wait=8)
+q = sh("content query --uri content://media/external/audio/media --projection title:duration:relative_path:is_music --where \"title like '%剪辑%'\"")
+m = re.search(r"duration=(\d+)", q); t = re.search(r"(\d+):(\d+)\.(\d)", span)
+want = (int(t[1]) * 60 + int(t[2])) * 1000 + int(t[3]) * 100 if t else -1
+ok("剪辑另存为新歌", bool(m) and abs(int(m[1]) - want) < 250, q.strip() + f" 期望 {want}")
+ok("剪辑出现在列表", any("剪辑" in x for x in names()), str(names())); shot("17_after")
+path = sh("find /sdcard/Music -name '*.m4a'").strip(); adb("pull", path.splitlines()[0] if path else "x", f"{OUT}/clip.m4a")
+
+# 自动更新：第一次要确认，第二次离开 App 后静默安装
+def code(): return re.search(r"versionCode=(\d+)", sh(f"dumpsys package {PKG}"))[1]
+sh(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow")
+sh(f"am force-stop {PKG}"); sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(8); shot("18_banner")
+tap("update", wait=5); shot("19_confirm"); tap("Update", wait=12) or tap("UPDATE", wait=12)
+ok("更新安装成功", code() == "3", code())
+sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(10)
+ok("更新后数据还在", names()[:3] == ["Bravo", "Charlie", "Delta"], str(names()))
+sh("input keyevent HOME"); time.sleep(20)
+ok("离开后静默更新", code() == "4", code())
 
 crash = adb("logcat", "-d", "-b", "crash"); open(f"{OUT}/crash.txt", "w").write(crash)
 ok("没有崩溃", PKG not in crash)

@@ -28,12 +28,10 @@ import java.net.URL;
 import java.security.MessageDigest;
 
 /**
- * 自动更新。只访问下面这一个地址；安装时系统会核对签名，
+ * 自动更新。只访问 build.gradle 里 update_base 这一个地址；安装时系统会核对签名，
  * 签名与当前版本不同的安装包无法覆盖安装。
  */
 public class Updater extends BroadcastReceiver {
-    private static final String BASE =
-            "https://raw.githubusercontent.com/localrm366-jpg/Localrm/release/";
     private static final long EVERY_MS = 6 * 60 * 60 * 1000L;
     private static final String QUIET = "quiet";
 
@@ -77,13 +75,14 @@ public class Updater extends BroadcastReceiver {
         if (!byUser && readyFile != null) return;
         busy = true;
         if (byUser) say("正在检查");
+        String base = c.getString(R.string.update_base);
         new Thread(() -> {
             String message;
             File file = null;
             String name = null;
             try {
                 File apk = new File(c.getCacheDir(), "update.apk");
-                JSONObject latest = new JSONObject(new String(get(BASE + "version.json"), "UTF-8"));
+                JSONObject latest = new JSONObject(new String(get(base + "version.json"), "UTF-8"));
                 p(c).edit().putLong("checked", System.currentTimeMillis()).apply();
                 if (latest.getInt("versionCode") <= me.versionCode) {
                     apk.delete();
@@ -91,7 +90,7 @@ public class Updater extends BroadcastReceiver {
                 } else {
                     String want = latest.getString("sha256");
                     if (!apk.exists() || !want.equals(sha256(read(new FileInputStream(apk))))) {
-                        byte[] data = get(BASE + latest.getString("file"));
+                        byte[] data = get(base + latest.getString("file"));
                         if (!want.equals(sha256(data))) throw new IOException("sha256");
                         try (FileOutputStream out = new FileOutputStream(apk)) {
                             out.write(data);

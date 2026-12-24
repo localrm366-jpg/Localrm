@@ -36,6 +36,14 @@ final class Order {
         return !p(c).getString("ids:" + key, "").isEmpty();
     }
 
+    static List<Long> custom(Context c, String key) {
+        List<Long> out = new ArrayList<>();
+        for (String id : p(c).getString("ids:" + key, "").split(",")) {
+            if (!id.isEmpty()) out.add(Long.parseLong(id));
+        }
+        return out;
+    }
+
     /** 保存自定义顺序，并让这个列表使用它。 */
     static void setCustom(Context c, String key, List<Song> songs) {
         StringBuilder b = new StringBuilder();
@@ -63,9 +71,7 @@ final class Order {
         }
         if (mode == CUSTOM) {
             Map<Long, Integer> rank = new HashMap<>();
-            for (String id : p(c).getString("ids:" + key, "").split(",")) {
-                if (!id.isEmpty()) rank.put(Long.parseLong(id), rank.size());
-            }
+            for (Long id : custom(c, key)) rank.put(id, rank.size());
             // 新加进来、还没排过的歌放在最后
             out.sort(Comparator.comparingInt(s -> rank.getOrDefault(s.id, Integer.MAX_VALUE)));
         }

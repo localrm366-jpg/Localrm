@@ -8,6 +8,7 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-24.04
+    timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -21,11 +22,35 @@ jobs:
           curl -fsSLo g.zip https://services.gradle.org/distributions/gradle-8.11.1-bin.zip
           unzip -q g.zip
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          ./gradle-8.11.1/bin/gradle -p src assembleRelease --console=plain 2>&1 | tee out/build.log
-          cp src/app/build/outputs/apk/release/app-release-unsigned.apk out/
+          G="./gradle-8.11.1/bin/gradle -p src assembleRelease --console=plain"
+          APK=src/app/build/outputs/apk/release/app-release-unsigned.apk
           BT=$(ls -d "$ANDROID_HOME"/build-tools/3* | sort -V | tail -1)
           cp "$BT/lib/apksigner.jar" out/
-          "$BT/aapt2" dump badging out/app-release-unsigned.apk > out/badging.txt
+          # 测试用的低版本，用临时钥匙签名
+          $G -Pcode=2 2>&1 | tee out/build.log
+          keytool -genkeypair -keystore t.jks -storepass testtest -alias t -keyalg RSA -validity 30 -dname CN=test
+          java -jar out/apksigner.jar sign --ks t.jks --ks-pass pass:testtest --out test.apk $APK
+          # 正式版（未签名）
+          $G 2>&1 | tee -a out/build.log
+          cp $APK out/
+          "$BT/aapt2" dump badging $APK > out/badging.txt
+      - name: Test on emulator
+        shell: bash
+        timeout-minutes: 25
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          SM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
+          IMG="system-images;android-34;google_apis;x86_64"
+          (yes || true) | "$SM" emulator platform-tools "$IMG" > sdk.log 2>&1
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH" ANDROID_AVD_HOME="$HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$(dirname "$SM")/avdmanager" create avd -n t -k "$IMG" -d pixel_6
+          nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > out/emulator.log 2>&1 &
+          timeout 400 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
+          sleep 15
+          for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
+          python3 src/ci/smoke.py out test.apk
       - name: Save output
         if: always()
         shell: bash

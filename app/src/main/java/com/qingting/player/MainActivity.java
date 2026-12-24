@@ -62,7 +62,7 @@ public class MainActivity extends Activity {
 
     private final Songs adapter = new Songs();
     private final FolderRows folderAdapter = new FolderRows();
-    private TextView tabFolder, barTitle, barSort, barA, barB;
+    private TextView update, tabFolder, barTitle, barSort, barA, barB;
     private View bar;
     private TextView tabAll, tabFav, empty, grant, miniTitle, miniArtist, nowTitle, nowArtist, timeNow, timeAll;
     private ImageView miniArt, miniPlay, nowArt, nowPlay, nowFav, nowShuffle, nowRepeat;
@@ -122,6 +122,12 @@ public class MainActivity extends Activity {
         tabFolder.setOnClickListener(v -> show(FOLDERS, null));
         barTitle.setOnClickListener(v -> { if (openFolder != null) show(FOLDERS, null); });
         grant.setOnClickListener(v -> askPermission());
+        findViewById(R.id.open_settings).setOnClickListener(v -> {
+            hideKeyboard();
+            startActivity(new Intent(this, SettingsActivity.class));
+        });
+        update = findViewById(R.id.update);
+        update.setOnClickListener(v -> Updater.install(this));
         findViewById(R.id.open_sound).setOnClickListener(v -> openSound());
         findViewById(R.id.now_sound).setOnClickListener(v -> openSound());
         findViewById(R.id.add_widget).setOnClickListener(v -> addWidget());
@@ -190,6 +196,7 @@ public class MainActivity extends Activity {
         reload();
         refresh();
         main.post(tick);
+        Updater.check(this, false);
     }
 
     @Override
@@ -254,6 +261,7 @@ public class MainActivity extends Activity {
             main.post(() -> {
                 all = songs;
                 loaded = true;
+                Backup.settle(this, songs);
                 refresh();
             });
         });
@@ -576,6 +584,8 @@ public class MainActivity extends Activity {
 
     private void refresh() {
         filter();
+        update.setVisibility(Updater.readyVersion == null ? View.GONE : View.VISIBLE);
+        update.setText("新版 " + Updater.readyVersion + " 已下载，点这里更新");
         long id = Store.nowId(this);
         mini.setVisibility(id < 0 ? View.GONE : View.VISIBLE);
         if (id < 0) return;

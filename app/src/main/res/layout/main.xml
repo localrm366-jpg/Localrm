@@ -51,7 +51,27 @@
                 android:text="添加桌面组件"
                 android:textColor="@color/accent"
                 android:textSize="14sp" />
+
+            <ImageView
+                android:id="@+id/open_settings"
+                style="@style/IconButton"
+                android:contentDescription="账号与更新"
+                android:src="@drawable/ic_settings"
+                android:tint="@color/ink" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/update"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/pill_on"
+            android:gravity="center"
+            android:textColor="@color/on_accent"
+            android:textSize="15sp"
+            android:visibility="gone" />
 
         <EditText
             android:id="@+id/search"

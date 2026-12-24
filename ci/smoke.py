@@ -1,0 +1,122 @@
+"""在模拟器里真实点一遍主要功能，截图存到 out/。"""
+import math, os, re, struct, subprocess, sys, time, wave
+import xml.etree.ElementTree as ET
+
+PKG = "com.qingting.player"
+OUT = sys.argv[1]
+log = open(f"{OUT}/smoke.txt", "w")
+failed = []
+
+def adb(*a, check=False):
+    r = subprocess.run(["adb", *a], capture_output=True, timeout=120)
+    return r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
+def sh(c): return adb("shell", c)
+def say(s): print(s, flush=True); log.write(s + "\n"); log.flush()
+def shot(n):
+    open(f"{OUT}/{n}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+def nodes():
+    for _ in range(4):
+        sh("uiautomator dump /sdcard/u.xml")
+        t = subprocess.run(["adb", "exec-out", "cat", "/sdcard/u.xml"], capture_output=True).stdout.decode("utf-8", "replace")
+        try: return [n.attrib for n in ET.fromstring(t[t.index("<?xml"):]).iter("node")]
+        except Exception: time.sleep(1)
+    return []
+def find(key, nth=0):
+    """按文字、描述或 id 查找。"""
+    hit = [n for n in nodes() if key in (n["text"], n["content-desc"]) or n["resource-id"].endswith("/" + key)]
+    return hit[nth] if len(hit) > nth else None
+def center(n):
+    a = list(map(int, re.findall(r"\d+", n["bounds"]))); return (a[0] + a[2]) // 2, (a[1] + a[3]) // 2
+def tap(key, nth=0, wait=1.5):
+    for _ in range(6):
+        n = find(key, nth)
+        if n:
+            x, y = center(n); sh(f"input tap {x} {y}"); time.sleep(wait); return True
+        time.sleep(1)
+    say(f"  找不到「{key}」"); return False
+def texts(): return [n["text"] for n in nodes() if n["text"]]
+def ok(name, cond, extra=""):
+    say(("通过  " if cond else "失败  ") + name + (f"  {extra}" if extra else ""))
+    if not cond: failed.append(name); shot("fail" + str(len(failed)))
+def names(): return [n["text"] for n in nodes() if n["resource-id"].endswith("/row_title")]
+def media(): return sh("dumpsys media_session")
+def playing(): return "state=3" in media() or "state=PLAYING" in media()
+
+sh("mkdir -p /sdcard/Music/Rock")
+for i, n in enumerate(["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"]):
+    with wave.open(f"/tmp/{n}.wav", "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000)
+        w.writeframes(b"".join(struct.pack("<h", int(6000 * math.sin(t * (.2 + i * .05)))) for t in range(8000 * 90)))
+    adb("push", f"/tmp/{n}.wav", f"/sdcard/Music/{'Rock/' if i > 3 else ''}{n}.wav")
+sh("content call --uri content://media --method scan_volume --arg external_primary"); time.sleep(4)
+
+adb("logcat", "-c")
+say(adb("install", "-r", sys.argv[2]).strip())
+sh(f"pm grant {PKG} android.permission.READ_MEDIA_AUDIO"); sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(4)
+ok("列出歌曲", names() == ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"], str(names())); shot("1_main")
+
+tap("row_fav", 0); tap("row_fav", 2); tap("我的最爱")
+ok("爱心收藏", names() == ["Alpha", "Charlie"], str(names()))
+tap("选择歌曲", wait=3); tap("Delta"); tap("pick_done", wait=2)
+ok("批量选择最爱", names() == ["Alpha", "Charlie", "Delta"], str(names())); shot("2_fav")
+
+tap("文件夹"); tap("新建"); sh("input text Run"); time.sleep(1); tap("确定", wait=3) or tap("确定")
+tap("Bravo"); tap("pick_done", wait=2)
+ok("新建文件夹", names() == ["Bravo"], str(names()))
+sh("input keyevent BACK"); time.sleep(1); tap("从手机添加", wait=2); shot("3_folders")
+r = [n for n in nodes() if n["text"].startswith("Rock")]
+if r: sh("input tap %d %d" % center(r[0])); time.sleep(1)
+tap("添加"); tap("Rock")
+ok("手机文件夹", names() == ["Echo", "Foxtrot"], str(names()))
+
+tap("全部"); tap("排序"); tap("自定义（拖动调整）", wait=3)
+h = [center(n) for n in nodes() if n["content-desc"] == "拖动把手"]
+if len(h) > 3:
+    # 分步移动，模拟真实手指
+    (x, y0), (_, y1) = h[0], h[3]
+    sh(f"input motionevent DOWN {x} {y0}")
+    for k in range(1, 13): sh(f"input motionevent MOVE {x} {y0 + (y1 - y0) * k // 12}")
+    time.sleep(.5); shot("4_drag"); sh(f"input motionevent UP {x} {y1}"); time.sleep(1)
+tap("完成", wait=2)
+ok("拖动排序", names() == ["Bravo", "Charlie", "Delta", "Alpha", "Echo", "Foxtrot"], str(names()))
+
+tap("row_title", 0, 3)
+ok("播放", playing())
+tap("mini_title", 0, 2); shot("5_now"); tap("now_next", wait=2)
+ok("下一首跟随自定义顺序", (find("now_title") or {}).get("text") == "Charlie", str((find("now_title") or {}).get("text")))
+tap("now_sound", wait=2); tap("摇滚"); shot("6_sound")
+ok("音效", "+5 dB" in texts()); sh("input keyevent BACK"); time.sleep(1); sh("input keyevent BACK"); time.sleep(1)
+
+sh("input keyevent HOME"); time.sleep(2)
+ok("后台继续播放", playing())
+sh("cmd statusbar expand-notifications"); time.sleep(3); shot("7_notification")
+seen = [n["content-desc"] for n in nodes()] + texts()
+ok("通知栏显示播放器", "Charlie" in seen, "")
+fav = next((n for n in nodes() if n["content-desc"] in ("加入最爱", "取消最爱")), None)
+ok("通知栏有收藏按钮", fav is not None)
+sh("cmd statusbar collapse"); sh("input keyevent MEDIA_PAUSE"); time.sleep(1); ok("耳机按键暂停", not playing())
+
+sh(f"am start -n {PKG}/.MainActivity"); time.sleep(2)
+tap("账号与更新", wait=2); shot("8_settings")
+tap("检查更新", wait=8); shot("9_update")
+ok("发现并下载更新", "更新到 1.3" in texts(), str([t for t in texts() if "版" in t]))
+tap("backup_connect", wait=4); shot("10_picker")
+tap("SAVE", wait=5) or tap("Save", wait=5)
+ok("连接备份文件", any("上次备份" in t for t in texts()), str([t for t in texts() if "备份" in t][:2])); shot("11_backup")
+b = sh("cat /sdcard/Download/qingting-backup.json /sdcard/Documents/qingting-backup.json /sdcard/qingting-backup.json 2>/dev/null")
+ok("备份内容", '"t":"Alpha"' in b and '"name":"Run"' in b and '"path"' in b, b[:300])
+
+# 清空数据后恢复，相当于换手机
+sh("input keyevent HOME"); time.sleep(3); sh(f"pm clear {PKG}")
+sh(f"pm grant {PKG} android.permission.READ_MEDIA_AUDIO"); sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+sh(f"am start -W -n {PKG}/.SettingsActivity"); sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(4)
+tap("账号与更新", wait=2); tap("backup_restore", wait=4); shot("12_open")
+tap("qingting-backup.json", wait=5); shot("13_restored"); sh("input keyevent BACK"); time.sleep(2)
+ok("恢复后的顺序", names() == ["Bravo", "Charlie", "Delta", "Alpha", "Echo", "Foxtrot"], str(names()))
+tap("我的最爱"); ok("恢复后的最爱", names() == ["Alpha", "Charlie", "Delta"], str(names()))
+tap("文件夹"); ok("恢复后的文件夹", {"Run", "Rock"} <= set(texts()), str(texts()[-8:]))
+
+crash = adb("logcat", "-d", "-b", "crash"); open(f"{OUT}/crash.txt", "w").write(crash)
+ok("没有崩溃", PKG not in crash)
+say(f"共 {len(failed)} 项失败"); sys.exit(bool(failed))

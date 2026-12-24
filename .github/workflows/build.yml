@@ -43,21 +43,26 @@ jobs:
           "$BT/aapt2" dump badging $APK > out/badging.txt
       - name: Test on emulator
         shell: bash
-        timeout-minutes: 25
+        timeout-minutes: 32
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           SM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
-          IMG="system-images;android-34;google_apis;x86_64"
-          (yes || true) | "$SM" emulator platform-tools "$IMG" > sdk.log 2>&1
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH" ANDROID_AVD_HOME="$HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$(dirname "$SM")/avdmanager" create avd -n t -k "$IMG" -d pixel_6
-          nohup emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > out/emulator.log 2>&1 &
-          timeout 400 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
-          sleep 15
-          for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
-          python3 src/ci/smoke.py out test.apk
+          bad=0
+          for api in 34 28; do
+            IMG="system-images;android-$api;google_apis;x86_64"
+            (yes || true) | "$SM" emulator platform-tools "$IMG" > sdk.log 2>&1
+            echo no | "$(dirname "$SM")/avdmanager" create avd -n t$api -k "$IMG" -d pixel_6
+            nohup emulator -avd t$api -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > out/emulator$api.log 2>&1 &
+            timeout 400 adb wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 2; done'
+            sleep 15
+            for s in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $s 0; done
+            timeout 700 python3 src/ci/smoke.py out/$api test.apk || bad=1
+            adb emu kill || true; sleep 12
+          done
+          exit $bad
       - name: Remove test feed
         if: always()
         shell: bash

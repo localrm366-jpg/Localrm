@@ -3,7 +3,7 @@ import math, os, re, struct, subprocess, sys, time, wave
 import xml.etree.ElementTree as ET
 
 PKG = "com.qingting.player"
-OUT = sys.argv[1]
+OUT = sys.argv[1]; os.makedirs(OUT, exist_ok=True)
 log = open(f"{OUT}/smoke.txt", "w")
 failed = []
 
@@ -48,11 +48,16 @@ for i, n in enumerate(["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"])
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000)
         w.writeframes(b"".join(struct.pack("<h", int(6000 * math.sin(t * (.2 + i * .05)))) for t in range(8000 * 90)))
     adb("push", f"/tmp/{n}.wav", f"/sdcard/Music/{'Rock/' if i > 3 else ''}{n}.wav")
-sh("content call --uri content://media --method scan_volume --arg external_primary"); time.sleep(4)
+SDK = int(sh("getprop ro.build.version.sdk"))
+READ = "READ_MEDIA_AUDIO" if SDK >= 33 else "READ_EXTERNAL_STORAGE"
+if SDK >= 30: sh("content call --uri content://media --method scan_volume --arg external_primary")
+else:
+    for f in sh("find /sdcard/Music -name '*.wav'").split(): sh(f"am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://{f}")
+time.sleep(5)
 
 adb("logcat", "-c")
 say(adb("install", "-r", sys.argv[2]).strip())
-sh(f"pm grant {PKG} android.permission.READ_MEDIA_AUDIO"); sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+sh(f"pm grant {PKG} android.permission.{READ}"); sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(4)
 ok("列出歌曲", names() == ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"], str(names())); shot("1_main")
 
@@ -75,9 +80,12 @@ h = [center(n) for n in nodes() if n["content-desc"] == "拖动把手"]
 if len(h) > 3:
     # 分步移动，模拟真实手指
     (x, y0), (_, y1) = h[0], h[3]
-    sh(f"input motionevent DOWN {x} {y0}")
-    for k in range(1, 13): sh(f"input motionevent MOVE {x} {y0 + (y1 - y0) * k // 12}")
-    time.sleep(.5); shot("4_drag"); sh(f"input motionevent UP {x} {y1}"); time.sleep(1)
+    if SDK >= 30:
+        sh(f"input motionevent DOWN {x} {y0}")
+        for k in range(1, 13): sh(f"input motionevent MOVE {x} {y0 + (y1 - y0) * k // 12}")
+        time.sleep(.5); shot("4_drag"); sh(f"input motionevent UP {x} {y1}")
+    else: sh(f"input swipe {x} {y0} {x} {y1} 2500")
+    time.sleep(1)
 tap("完成", wait=2)
 ok("拖动排序", names() == ["Bravo", "Charlie", "Delta", "Alpha", "Echo", "Foxtrot"], str(names()))
 
@@ -110,7 +118,7 @@ ok("备份内容", '"t":"Alpha"' in b and '"name":"Run"' in b and '"path"' in b,
 
 # 清空数据后恢复，相当于换手机
 sh("input keyevent HOME"); time.sleep(3); sh(f"pm clear {PKG}")
-sh(f"pm grant {PKG} android.permission.READ_MEDIA_AUDIO"); sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
+sh(f"pm grant {PKG} android.permission.{READ}"); sh(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
 sh(f"am start -W -n {PKG}/.SettingsActivity"); sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(4)
 tap("账号与更新", wait=2); tap("backup_restore", wait=4); shot("12_open")
 tap("qingting-backup.json", wait=5); shot("13_restored"); sh("input keyevent BACK"); time.sleep(2)
@@ -121,14 +129,15 @@ tap("文件夹"); ok("恢复后的文件夹", {"Run", "Rock"} <= set(texts()), s
 # 剪辑：拖动右边界到大约三分之一，加淡入淡出，保存
 tap("全部"); tap("row_more", 0, 1); tap("剪辑", wait=4)
 n = find("wave"); x0, y0, x1, y1 = map(int, re.findall(r"\d+", n["bounds"]))
-y = (y0 + y1) // 2
-sh(f"input swipe {x1 - 50} {y} {x0 + (x1 - x0) // 3} {y} 800"); time.sleep(1)
-sh(f"input swipe {x0 + 50} {y} {x0 + (x1 - x0) // 6} {y} 800"); time.sleep(1)
+d = int(re.findall(r"\d+", sh("wm density"))[-1]) / 160   # 从圆点处开始拖
+sh(f"input swipe {int(x1 - 36 * d)} {int(y0 + 11 * d)} {x0 + (x1 - x0) // 3} {y0 + 60} 800"); time.sleep(1)
+sh(f"input swipe {int(x0 + 36 * d)} {int(y1 - 11 * d)} {x0 + (x1 - x0) // 6} {y1 - 60} 800"); time.sleep(1)
 tap("start_more"); tap("fade_in"); tap("fade_out"); shot("14_clip")
 span = (find("clip_length") or {}).get("text", ""); say("  " + span)
 tap("clip_play", wait=2); shot("15_preview"); time.sleep(1); tap("clip_play")
+sh(f"pm grant {PKG} android.permission.WRITE_EXTERNAL_STORAGE") if SDK < 29 else None
 tap("clip_save", wait=2); shot("16_save"); tap("保存", wait=8)
-q = sh("content query --uri content://media/external/audio/media --projection title:duration:relative_path:is_music --where \"title like '%剪辑%'\"")
+q = sh("content query --uri content://media/external/audio/media --projection title:duration:is_music --where \"title like '%剪辑%'\"")
 m = re.search(r"duration=(\d+)", q); t = re.search(r"(\d+):(\d+)\.(\d)", span)
 want = (int(t[1]) * 60 + int(t[2])) * 1000 + int(t[3]) * 100 if t else -1
 ok("剪辑另存为新歌", bool(m) and abs(int(m[1]) - want) < 250, q.strip() + f" 期望 {want}")
@@ -144,7 +153,7 @@ ok("更新安装成功", code() == "3", code())
 sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(10)
 ok("更新后数据还在", names()[:3] == ["Bravo", "Charlie", "Delta"], str(names()))
 sh("input keyevent HOME"); time.sleep(20)
-ok("离开后静默更新", code() == "4", code())
+if SDK >= 31: ok("离开后静默更新", code() == "4", code())
 
 crash = adb("logcat", "-d", "-b", "crash"); open(f"{OUT}/crash.txt", "w").write(crash)
 ok("没有崩溃", PKG not in crash)

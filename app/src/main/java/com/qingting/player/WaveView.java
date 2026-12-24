@@ -3,9 +3,13 @@ package com.qingting.player;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Rect;
+import android.os.Build;
 import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
+
+import java.util.Arrays;
 
 /** 波形和两个可拖动的边界。位置都用毫秒表示。 */
 public class WaveView extends View {
@@ -24,9 +28,19 @@ public class WaveView extends View {
         super(c, a);
     }
 
-    private float left() { return 16 * dp; }
+    /** 边缘拖动时不要触发系统的返回手势；系统每侧最多让出 200dp，所以只圈住圆点一端。 */
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        super.onLayout(changed, l, t, r, b);
+        if (Build.VERSION.SDK_INT < 29) return;
+        int w = getWidth(), h = getHeight(), side = (int) (60 * dp), tall = (int) Math.min(h, 195 * dp);
+        setSystemGestureExclusionRects(Arrays.asList(
+                new Rect(0, h - tall, side, h), new Rect(w - side, 0, w, tall)));
+    }
 
-    private float width() { return getWidth() - 32 * dp; }
+    private float left() { return 36 * dp; }
+
+    private float width() { return getWidth() - 72 * dp; }
 
     private float x(long ms) { return left() + width() * ms / total; }
 

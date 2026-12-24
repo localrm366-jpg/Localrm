@@ -79,7 +79,7 @@
         <receiver
             android:name=".Widget"
             android:exported="false"
-            android:label="清听播放器">
+            android:label="清听">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

@@ -16,7 +16,7 @@ def shot(n):
     open(f"{OUT}/{n}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
 def nodes():
     for _ in range(4):
-        sh("uiautomator dump /sdcard/u.xml")
+        sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml")
         t = subprocess.run(["adb", "exec-out", "cat", "/sdcard/u.xml"], capture_output=True).stdout.decode("utf-8", "replace")
         try: return [n.attrib for n in ET.fromstring(t[t.index("<?xml"):]).iter("node")]
         except Exception: time.sleep(1)
@@ -45,8 +45,10 @@ def playing(): return "state=3" in media() or "state=PLAYING" in media()
 sh("mkdir -p /sdcard/Music/Rock")
 for i, n in enumerate(["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"]):
     with wave.open(f"/tmp/{n}.wav", "wb") as w:
-        w.setnchannels(1); w.setsampwidth(2); w.setframerate(8000)
-        w.writeframes(b"".join(struct.pack("<h", int(6000 * math.sin(t * (.2 + i * .05)))) for t in range(8000 * 90)))
+        ch, rate = (2, 44100) if n == "Bravo" else (1, 8000)   # 剪辑用的那首是普通立体声
+        w.setnchannels(ch); w.setsampwidth(2); w.setframerate(rate)
+        one = b"".join(struct.pack("<h", int(6000 * math.sin(t * 2 * math.pi * 440 / rate))) * ch for t in range(rate))
+        w.writeframes(one * 90)
     adb("push", f"/tmp/{n}.wav", f"/sdcard/Music/{'Rock/' if i > 3 else ''}{n}.wav")
 SDK = int(sh("getprop ro.build.version.sdk"))
 READ = "READ_MEDIA_AUDIO" if SDK >= 33 else "READ_EXTERNAL_STORAGE"
@@ -136,7 +138,12 @@ tap("start_more"); tap("fade_in"); tap("fade_out"); shot("14_clip")
 span = (find("clip_length") or {}).get("text", ""); say("  " + span)
 tap("clip_play", wait=2); shot("15_preview"); time.sleep(1); tap("clip_play")
 sh(f"pm grant {PKG} android.permission.WRITE_EXTERNAL_STORAGE") if SDK < 29 else None
-tap("clip_save", wait=2); shot("16_save"); tap("保存", wait=8)
+tap("clip_save", wait=2); shot("16_save"); tap("保存", wait=0); began = time.time()
+while time.time() - began < 120:
+    f = [x for x in nodes() if x["resource-id"].endswith("/clip_save")]
+    if not f: break
+    time.sleep(1)
+say(f"  保存用时约 {time.time() - began:.0f} 秒"); time.sleep(3)
 q = sh("content query --uri content://media/external/audio/media --projection title:duration:is_music --where \"title like '%剪辑%'\"")
 m = re.search(r"duration=(\d+)", q); t = re.search(r"(\d+):(\d+)\.(\d)", span)
 want = (int(t[1]) * 60 + int(t[2])) * 1000 + int(t[3]) * 100 if t else -1
@@ -148,7 +155,7 @@ path = sh("find /sdcard/Music -name '*.m4a'").strip(); adb("pull", path.splitlin
 def code(): return re.search(r"versionCode=(\d+)", sh(f"dumpsys package {PKG}"))[1]
 sh(f"appops set {PKG} REQUEST_INSTALL_PACKAGES allow")
 sh(f"am force-stop {PKG}"); sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(8); shot("18_banner")
-tap("update", wait=5); shot("19_confirm"); tap("Update", wait=12) or tap("UPDATE", wait=12)
+tap("update", wait=5); shot("19_confirm"); (SDK < 31 and tap("INSTALL", wait=12)) or tap("Update", wait=12)
 ok("更新安装成功", code() == "3", code())
 sh(f"am start -W -n {PKG}/.MainActivity"); time.sleep(10)
 ok("更新后数据还在", names()[:3] == ["Bravo", "Charlie", "Delta"], str(names()))

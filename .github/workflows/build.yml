@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 60
     env:
       GH_TOKEN: ${{ github.token }}
-      APIS: "28"
+      APIS: "28 34"
     steps:
       - name: Build
         shell: bash

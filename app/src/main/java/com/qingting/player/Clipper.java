@@ -201,6 +201,7 @@ final class Clipper {
         int track = -1, channels, step, rate;
         long written;           // 已送入编码器的帧数
         boolean muxing;
+        boolean ended;          // 编码器已给出最后一块
         ByteBuffer pending;     // 等待编码的 PCM
 
         Encoder(ParcelFileDescriptor fd, long startUs, long endUs, boolean fadeIn, boolean fadeOut,
@@ -272,7 +273,7 @@ final class Clipper {
 
         /** 返回 true 表示编码全部结束。 */
         private boolean drain(long wait) {
-            while (true) {
+            while (!ended) {
                 int o = codec.dequeueOutputBuffer(info, wait);
                 if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     track = muxer.addTrack(codec.getOutputFormat());
@@ -282,11 +283,12 @@ final class Clipper {
                     boolean config = (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0;
                     if (info.size > 0 && !config) muxer.writeSampleData(track, codec.getOutputBuffer(o), info);
                     codec.releaseOutputBuffer(o, false);
-                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return true;
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) ended = true;
                 } else {
                     return false;
                 }
             }
+            return true;
         }
 
         void finish() throws IOException {

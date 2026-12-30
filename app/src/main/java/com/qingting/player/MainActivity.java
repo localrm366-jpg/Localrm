@@ -18,6 +18,8 @@ import android.provider.Settings;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.util.LruCache;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
@@ -145,6 +147,20 @@ public class MainActivity extends Activity {
         });
 
         mini.setOnClickListener(v -> { hideKeyboard(); showNow(true); });
+        // 左右滑动切歌：向左下一首，向右上一首。只监听，不消费触摸，单击仍然有效。
+        GestureDetector swipe = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
+                float dx = b.getX() - a.getX(), dy = b.getY() - a.getY(), dp = getResources().getDisplayMetrics().density;
+                if (Math.abs(dx) < 72 * dp || Math.abs(dx) < 1.5f * Math.abs(dy) || Math.abs(vx) < 350 * dp) return false;
+                PlayerService.send(MainActivity.this, dx < 0 ? PlayerService.NEXT : PlayerService.PREV);
+                return true;
+            }
+        });
+        View.OnTouchListener onSwipe = (v, e) -> { swipe.onTouchEvent(e); return false; };
+        mini.setOnTouchListener(onSwipe);
+        nowArt.setOnTouchListener(onSwipe);
+        nowTitle.setOnTouchListener(onSwipe);
+        nowArtist.setOnTouchListener(onSwipe);
         findViewById(R.id.now_close).setOnClickListener(v -> showNow(false));
         miniPlay.setOnClickListener(v -> toggle());
         nowPlay.setOnClickListener(v -> toggle());

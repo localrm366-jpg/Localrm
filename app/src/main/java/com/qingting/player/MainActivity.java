@@ -161,6 +161,7 @@ public class MainActivity extends Activity {
         nowArt.setOnTouchListener(onSwipe);
         nowTitle.setOnTouchListener(onSwipe);
         nowArtist.setOnTouchListener(onSwipe);
+        nowPanel.setOnTouchListener(onSwipe);   // 整个播放页都能滑；进度条和按钮自己处理触摸
         findViewById(R.id.now_close).setOnClickListener(v -> showNow(false));
         miniPlay.setOnClickListener(v -> toggle());
         nowPlay.setOnClickListener(v -> toggle());

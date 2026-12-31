@@ -95,6 +95,15 @@ tap("row_title", 0, 3)
 ok("播放", playing())
 tap("mini_play"); tap("mini_title", 0, 2); shot("5_now"); pp = find("now_play"); tap("now_next", wait=2); sh("input tap %d %d" % center(pp)); time.sleep(2)   # 暂停后界面静止，才读得到
 ok("下一首跟随自定义顺序", (find("now_title") or {}).get("text") == "Charlie", str((find("now_title") or {}).get("text")))
+ORDER = ["Bravo", "Charlie", "Delta", "Alpha", "Echo", "Foxtrot"]
+W = int(re.findall(r"\d+", sh("wm size"))[-2]); cx, cy = center(find("now_art"))
+t0 = (find("now_title") or {}).get("text")
+sh(f"input swipe {int(W * .85)} {cy} {int(W * .15)} {cy} 150"); time.sleep(3)
+t1 = (find("now_title") or {}).get("text")
+ok("播放页左滑切到下一首", t0 in ORDER and t1 == ORDER[(ORDER.index(t0) + 1) % len(ORDER)], f"{t0} -> {t1}")
+sh(f"input swipe {int(W * .15)} {cy} {int(W * .85)} {cy} 150"); time.sleep(3)
+t2 = (find("now_title") or {}).get("text")
+ok("播放页右滑回到上一首", t2 == t0, f"{t1} -> {t2}")
 tap("now_sound", wait=2); tap("摇滚"); shot("6_sound")
 ok("音效", "+5 dB" in texts()); sh("input keyevent BACK"); time.sleep(1); sh("input keyevent BACK"); time.sleep(1)
 

@@ -1,0 +1,21 @@
+Serving...
+Performing Incremental Install
+Success
+Install command complete in 1095 ms
+All files should be loaded. Notifying the device.
+通过  列出歌曲  ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot']
+通过  爱心收藏  ['Alpha', 'Charlie']
+通过  批量选择最爱  ['Alpha', 'Charlie', 'Delta']
+通过  新建文件夹  ['Bravo']
+通过  手机文件夹  ['Echo', 'Foxtrot']
+通过  拖动排序  ['Bravo', 'Charlie', 'Delta', 'Alpha', 'Echo', 'Foxtrot']
+通过  播放
+通过  下一首跟随自定义顺序  Charlie
+通过  播放页左滑切到下一首  Charlie -> Delta
+失败  播放页右滑回到上一首  Delta -> Delta
+  找不到「now_sound」
+  找不到「摇滚」
+失败  音效
+  找不到「mini_play」
+通过  后台继续播放
+失败  通知栏显示播放器

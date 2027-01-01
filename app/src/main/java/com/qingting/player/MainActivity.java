@@ -20,6 +20,7 @@ import android.text.TextWatcher;
 import android.util.LruCache;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
+import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
@@ -147,16 +148,8 @@ public class MainActivity extends Activity {
         });
 
         mini.setOnClickListener(v -> { hideKeyboard(); showNow(true); });
-        // 左右滑动切歌：向左下一首，向右上一首。只监听，不消费触摸，单击仍然有效。
-        GestureDetector swipe = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
-            @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
-                float dx = b.getX() - a.getX(), dy = b.getY() - a.getY(), dp = getResources().getDisplayMetrics().density;
-                if (Math.abs(dx) < 72 * dp || Math.abs(dx) < 1.5f * Math.abs(dy) || Math.abs(vx) < 350 * dp) return false;
-                PlayerService.send(MainActivity.this, dx < 0 ? PlayerService.NEXT : PlayerService.PREV);
-                return true;
-            }
-        });
-        View.OnTouchListener onSwipe = (v, e) -> { swipe.onTouchEvent(e); return false; };
+        // 滑动切歌：封面跟着手指走，松手后按距离或速度决定切换还是弹回。返回 false，单击照常。
+        View.OnTouchListener onSwipe = (v, e) -> { swipeTouch(e); return false; };
         mini.setOnTouchListener(onSwipe);
         nowArt.setOnTouchListener(onSwipe);
         nowTitle.setOnTouchListener(onSwipe);
@@ -669,6 +662,62 @@ public class MainActivity extends Activity {
         startActivity(new Intent(this, ClipActivity.class).putExtra(ClipActivity.ID, s.id)
                 .putExtra(ClipActivity.TITLE, s.title).putExtra(ClipActivity.ARTIST, s.artist)
                 .putExtra(ClipActivity.DURATION, s.duration));
+    }
+
+    // ---------- 滑动切歌的手势和动画 ----------
+    private float downX, downY;
+    private boolean dragging;
+    private View dragArt;
+    private VelocityTracker velocity;
+
+    private void swipeTouch(MotionEvent e) {
+        float dp = getResources().getDisplayMetrics().density;
+        if (velocity == null) velocity = VelocityTracker.obtain();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = e.getRawX();
+                downY = e.getRawY();
+                dragging = false;
+                dragArt = nowPanel.getVisibility() == View.VISIBLE ? nowArt : miniArt;
+                velocity.clear();
+                velocity.addMovement(e);
+                break;
+            case MotionEvent.ACTION_MOVE: {
+                velocity.addMovement(e);
+                float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                if (!dragging && Math.abs(dx) > 12 * dp && Math.abs(dx) > 1.5f * Math.abs(dy)) dragging = true;
+                if (dragging) {
+                    dragArt.setTranslationX(dx);
+                    dragArt.setAlpha(1 - Math.min(.5f, Math.abs(dx) / nowPanel.getWidth()));
+                }
+                break;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL: {
+                velocity.addMovement(e);
+                velocity.computeCurrentVelocity(1000);
+                float dx = e.getRawX() - downX, vx = velocity.getXVelocity();
+                boolean was = dragging;
+                dragging = false;
+                if (!was) break;
+                float width = nowPanel.getWidth();
+                boolean flick = e.getActionMasked() == MotionEvent.ACTION_UP
+                        && Math.abs(vx) > 800 * dp && Math.signum(vx) == Math.signum(dx);
+                boolean far = Math.abs(dx) > Math.max(72 * dp, width * .25f);
+                View art = dragArt;
+                if (flick || far) {
+                    int dir = dx < 0 ? -1 : 1;   // -1 向左：下一首；1 向右：上一首
+                    art.animate().translationX(-dir * width).alpha(0).setDuration(140).withEndAction(() -> {
+                        PlayerService.send(this, dir < 0 ? PlayerService.NEXT : PlayerService.PREV);
+                        art.setTranslationX(dir * width);   // 新封面从另一侧滑入
+                        art.animate().translationX(0).alpha(1).setDuration(220).start();
+                    }).start();
+                } else {
+                    art.animate().translationX(0).alpha(1).setDuration(180).start();
+                }
+                break;
+            }
+        }
     }
 
     private void openSound() {

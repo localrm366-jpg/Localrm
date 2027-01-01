@@ -10,8 +10,8 @@ android {
         applicationId "com.qingting.player"
         minSdk 26
         targetSdk 34
-        versionCode((findProperty('code') ?: '6') as int)
-        versionName "1.4.1"
+        versionCode((findProperty('code') ?: '7') as int)
+        versionName "1.4.2"
         // 自动更新的地址；测试时用 -Pfeed 换成别的目录
         resValue "string", "update_base", "https://raw.githubusercontent.com/localrm366-jpg/Localrm/${findProperty('feed') ?: 'release'}/"
     }
